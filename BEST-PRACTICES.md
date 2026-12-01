@@ -11,6 +11,8 @@ not be copied into new setups.
 Run agents on the host. Let them call `docker-manage.sh` for builds, lint,
 tests, and shells. Agent CLI targets, agent-specific Dockerfile stages,
 credential mounts, and entrypoint workarounds for launching agents are obsolete.
+Remove such targets (for example `claude`, `codex`, `gemini`) and their
+supporting services, stages, and mounts when you encounter them.
 
 Expose the repository's actual workflows. Always provide a `test` action
 mapped to the project's verification gate. This may mean `./test.sh`, Ruby
@@ -67,6 +69,52 @@ tests. It returns the command's status and removes the command container.
 Reserve `up` for persistent applications, dependency services, and shells.
 When a job really uses `up`, explicitly select its exit status with
 `--exit-code-from <job-service>` and arrange dependency shutdown.
+
+## Clean up after each run, keep what is reused
+
+A one-shot command must remove what only that run created; only reusable
+artefacts should survive it. `run --rm` alone is not enough: it keeps
+dependency containers, the project network, and volumes, and rebuilding a
+tagged image leaves the previous image as `<none>:<none>`. Over many runs
+these accumulate to hundreds of images.
+
+- Run each one-shot command in its own Compose project,
+  `<name>-run-<random>`. A random suffix keeps concurrent runs apart even when
+  containers or CI runners share one Docker daemon; a PID does not. Read the
+  name from `docker compose config` rather than parsing `compose.yml`.
+- On `EXIT`, run `down --volumes --remove-orphans` for that project and remove
+  images Compose built for it without an explicit tag (named
+  `<run-project>-<service>`). Do not use `down --rmi local` for this: with
+  `--remove-orphans`, Compose 5.8 also deleted explicitly tagged images.
+- Run the command (and any `-b` build) in the background and `wait` for it,
+  so `INT`/`TERM` traps run at once; send the command TERM before exiting.
+  Otherwise a cancelled CI job waits for the command, is killed, and skips
+  cleanup. Let cleanup finish despite a second Ctrl-C, then re-raise the
+  signal. Preserve the command's status and report cleanup failures. `-b`
+  must build in the same per-run project. The template's `run_disposable`
+  does all of this.
+- Label built images with the project name (`build.labels`, sharing `name:`
+  through a YAML anchor so the two cannot drift). Remove this repository's
+  dangling images with `docker image prune -f --filter label=...`, limited to
+  images created before the run (`until=`, using the daemon's clock) so
+  concurrent runs cannot delete each other's fresh builds. Remove per-run
+  images by name, not ID. Compose's own `com.docker.compose.project` label
+  follows `-p`, so it cannot scope pruning across per-run projects. Do not
+  prune globally.
+- Keep explicitly tagged base and development images; they change rarely and
+  make the next run fast.
+- Let `down` also remove leftover `<name>-run-*` projects, which a killed run
+  can leave behind, but skip projects with active containers: another
+  terminal or CI job may be using them.
+- Keep caches that should outlive a run (package downloads, slow dependency
+  installs) in `external: true` volumes; `down --volumes` removes every other
+  declared volume, even one with an explicit `name:`.
+- Do not clear the BuildKit cache per run: it holds expensive dependency
+  layers. Bound it host-wide with BuildKit garbage collection in the daemon's
+  builder configuration, or a periodic `docker builder prune` with an age or
+  size filter.
+
+## Report command failures
 
 Logs must not turn failures into success. Use `pipefail` for `tee` or `cat`
 pipelines, including Dockerfile package-install pipelines. If several suites
@@ -135,11 +183,15 @@ child script that hides its own failure. Install required libraries outside
 the source bind mount, or use an appropriate dependency volume. The exact
 installer and directory layout are project-specific.
 
-For fast development, a named dependency volume can be refreshed when the
-lockfile or runtime changes. streamer-js-web stamps and locks its shared
-`node_modules` installation. Tests use a separate anonymous dependency volume
-and fresh `npm ci`, while sharing only the download cache. Do not let a test
-install replace dependencies under a running development server.
+For fast development, a shared dependency volume can be refreshed when the
+lockfile or runtime changes. Declare it as `external: true` volumes, created
+beforehand (for example an idempotent `docker volume create` in the launcher).
+Per-run cleanup (`down --volumes`) deletes every other volume the Compose file
+declares, including one with an explicit `name:` that the development stack
+shares. streamer-js-web stamps and locks its shared `node_modules`
+installation. Tests use a separate anonymous dependency volume and fresh `npm
+ci`, while sharing only the download cache. Do not let a test install replace
+dependencies under a running development server.
 
 An image-only test service is another useful option: jellybooks-ng's isolated
 test Compose file runs against the copied source and dependencies without a
@@ -176,13 +228,14 @@ database: an early socket ping can succeed before initialization finishes,
 as streamer-js-web documents. Use `service_completed_successfully` for a
 required one-shot dependency installer.
 
-`run --rm` removes the job container, not its dependency containers. For
-concurrent database suites, use a unique, valid lowercase project name per
-run, and trap cleanup of that project's containers and volumes while
-preserving the test status. jellybooks-ng uses `mktemp` to reserve names and
-a dedicated `compose.test.yml`. Keep shared explicit image tags out of a
-cleanup that removes images. Report cleanup failures; do not silently leak
-per-run stacks or stop another run's database with a shared `down`.
+`run --rm` removes the job container, not its dependency containers. As in
+[per-run cleanup](#clean-up-after-each-run-keep-what-is-reused), use a unique,
+valid lowercase project name per run, and trap cleanup of that project's
+containers and volumes while preserving the test status. Use a random suffix,
+as the template does; jellybooks-ng uses `mktemp` names and a dedicated
+`compose.test.yml`. Keep shared explicit image tags out of a cleanup that
+removes images. Report cleanup failures; do not silently leak per-run stacks
+or stop another run's database with a shared `down`.
 
 Retries belong only around identified transient infrastructure failures,
 with a bounded attempt count and the final status retained. Do not copy

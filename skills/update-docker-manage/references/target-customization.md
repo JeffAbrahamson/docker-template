@@ -48,10 +48,14 @@ remain: Compose treats supplied arguments as the replacement command.
 
 ## Development versus test dependencies
 
-A named dependency volume makes development fast if refreshed when the lock
-or runtime changes. If concurrent services can install into it, serialize
-installers (for example, a lock on the volume directory). Do not assume that
-this protects applications already reading the directory during replacement.
+A shared dependency volume makes development fast if refreshed when the lock
+or runtime changes. Declare it as `external: true` volumes, created beforehand
+(for example an idempotent `docker volume create` in the launcher). Per-run
+cleanup (`down --volumes`) deletes every other volume the Compose file
+declares, including one with an explicit `name:` that the development stack
+shares. If concurrent services can install into it, serialize installers (for
+example, a lock on the volume directory). Do not assume that this protects
+applications already reading the directory during replacement.
 
 Tests can use anonymous installed-dependency volumes and a fresh locked install,
 sharing only a package download cache. Alternatively, bake locked dependencies

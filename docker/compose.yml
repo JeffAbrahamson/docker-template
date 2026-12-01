@@ -1,6 +1,7 @@
 # Change this name when copying the template to another repository.
 # Otherwise repositories with docker/ directories would share a project.
-name: docker-template
+# The &project anchor also names this repository's image label.
+name: &project docker-template
 
 services:
   dev-base:
@@ -8,6 +9,9 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
       target: compile-for-dev
+      # Lets docker-manage.sh prune only this repository's superseded images.
+      labels:
+        dev.docker-manage.project: *project
     image: docker-template-dev
     working_dir: /devsrc
     volumes:

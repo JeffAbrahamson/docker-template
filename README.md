@@ -12,12 +12,16 @@ Agents run on the host and invoke the same commands as humans and CI.
 ./docker/docker-manage.sh down
 ```
 
-The script works from any current directory. `-b` before the action forces
-an image rebuild without Docker cache; normal runs use `--build` with cache.
-Without arguments, build and test use their Compose service's `command:`.
-With arguments, the sample wrappers invoke Make explicitly, for example
-`build src/my_test` or `test TESTOPTS=-v`. Adapt those runners alongside the
-Compose commands when changing the project's build or test system.
+The script works from any current directory. `build` and `test` clean up after
+themselves: each runs in its own Compose project, removed on exit with its
+networks and volumes and this repository's superseded images. Tagged
+development images and the build cache are kept for speed. `-b` before the
+action forces an image rebuild without Docker cache; normal runs use `--build`
+with cache. Without arguments, build and test use their Compose service's
+`command:`. With arguments, the sample wrappers invoke Make explicitly, for
+example `build src/my_test` or `test TESTOPTS=-v`. Adapt those runners
+alongside the Compose commands when changing the project's build or test
+system.
 
 For the `dm` shorthand and action completion, source
 [bash/docker-manage-rc.sh](bash/docker-manage-rc.sh). The function expects

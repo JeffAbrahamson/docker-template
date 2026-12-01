@@ -10,7 +10,9 @@ allowed-tools: Read, Glob, Grep, Write, Edit, Bash
 
 Create or adapt Docker workflows for project commands and a shared shell.
 Agents invoke these commands from the host. Do not add agent CLI targets,
-agent images, credential mounts, or special agent launching logic.
+agent images, credential mounts, or special agent launching logic. Remove
+existing agent targets (`claude`, `codex`, `gemini`, ...) and their supporting
+services, stages, and mounts when updating a project.
 
 ## Inspect before adapting
 
@@ -52,6 +54,12 @@ entrypoint running as root for UID/GID setup; it drops privileges through gosu.
 - Give Compose a repository-specific `name:` and explicit images unique tags.
 - Use `run --rm --build` for commands so their status reaches the caller.
   `-b` before the action triggers a no-cache image build first.
+- Clean up per run: run one-shot commands in a randomly named per-run Compose
+  project and remove it on exit, including on TERM (`down --volumes
+  --remove-orphans`, plus its untagged images), and prune this repository's
+  dangling images by build label. Keep tagged base images and the BuildKit
+  cache; bound the cache host-wide, not per run. See
+  [docker-manage-pattern.md](references/docker-manage-pattern.md).
 - Keep `sh` persistent with `up -d` and `exec`; stop it after the last
   interactive shell exits, including after nonzero shell exits.
 - Provide `down` for explicit development-stack shutdown.

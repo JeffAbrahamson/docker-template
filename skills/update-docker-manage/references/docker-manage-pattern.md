@@ -29,6 +29,30 @@ test)
     ;;
 ```
 
+The example wraps this in `run_disposable`, which runs the command in a
+per-run Compose project (`<name>-run-<random>`). It reads the project name and
+the `dev.docker-manage.project` image label from `docker compose config`, so
+`COMPOSE_PROJECT_NAME` renames projects without breaking pruning. Its `EXIT`
+trap runs `down --volumes --remove-orphans` on that project, removes images
+built for it without an explicit tag by name (`reference=<run-project>-*`;
+names, not IDs, so IDs shared with other tags survive), and prunes this
+repository's dangling images created before the run started (`until=`, taken
+from the daemon's clock with `docker system info`), so it cannot delete an
+image a concurrent run has just built. YAML quotes in the rendered name and
+label (for example `"2024"`) are stripped. It keeps the command's
+status and reports each cleanup failure. Do not substitute `down --rmi local`:
+with `--remove-orphans`, Compose 5.8 also removed explicitly tagged images.
+`-b` builds in the same per-run project.
+
+The command, and the `-b` no-cache build, run in the background with `<&0`
+(keeping stdin) and the script `wait`s, so INT/TERM traps fire immediately.
+Background `docker` directly, not a shell function, and signal `$!`, which is
+set as soon as it forks. Send TERM (background commands ignore SIGINT) and
+wait. Ignore further INT/TERM during cleanup, then re-raise the original
+signal so callers such as shell loops see it. Use `run_disposable` for every
+one-shot target (`jstest`, `webpack`, lint, ...), not just `test`. Keep tagged
+images and the build cache.
+
 Keep the no-argument path using the service's configured command. Adapt the
 explicit runner on the argument path alongside that command when changing
 build/test systems. discovery_ingest does this and explicitly constructs its
@@ -54,6 +78,14 @@ shell succeeded, and retain the original shell failure otherwise.
 This is a convenience check, not a lock against concurrent shell creation.
 Do not call project-wide `down` after every shared shell or command. Provide
 `down` as an explicit action; do not delete named data volumes by default.
+The example's `down` also removes leftover `<name>-run-*` projects, found
+through containers, networks and volumes (`compose ls` misses projects without
+containers). It skips projects with a created, running, restarting or paused
+container: those belong to runs in progress. If that check fails, it leaves
+the project and reports failure. Compose pulls and builds before creating a
+run's network, so the gap before its first container exists is very short.
+`down` stops the development stack first, even when the config cannot be
+read, and prunes only images already dangling when it starts.
 
 ## Shell shorthand
 

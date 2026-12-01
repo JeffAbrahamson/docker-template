@@ -3,7 +3,8 @@
 This repository supplies a Docker development template and the
 `skills/update-docker-manage/` skill. Read [BEST-PRACTICES.md](BEST-PRACTICES.md)
 before adapting either. Agents invoke Docker commands from the host.
-Do not reintroduce agent CLI targets, credential mounts, or image stages.
+Do not reintroduce agent CLI targets, credential mounts, or image stages;
+remove them where consuming projects still have them.
 
 ## Working files
 
@@ -17,9 +18,12 @@ Do not reintroduce agent CLI targets, credential mounts, or image stages.
 ## Commands and behavior
 
 `./docker/docker-manage.sh [-b] build|test|sh|down` works from any directory.
-`build` and `test` use disposable containers and propagate failures. `sh`
+`build` and `test` run in a per-run Compose project that is removed on exit,
+together with this repository's superseded images; tagged images and the
+build cache are kept. Both propagate failures. `sh`
 shares a persistent container between terminals and stops it after the last
-interactive bash exits. `down` stops the development stack without deleting
+interactive bash exits. `down` stops the development stack, and removes
+leftover per-run projects, without deleting
 named data volumes. `-b` rebuilds the selected service without cache.
 
 The sample commands use Make; this repository has no Makefile, so adapt

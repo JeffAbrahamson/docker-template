@@ -10,8 +10,20 @@ be `docker` in every repository, causing services, networks, and volumes to
 collide. Give explicit `image:` tags repository-specific names too. Different
 Dockerfile stages need different tags if their contents differ.
 
+Label built images with `dev.docker-manage.project`, set from `name:` through
+a YAML anchor (`name: &project <name>` and `labels: {dev.docker-manage.project:
+*project}`), so the launcher prunes only this repository's superseded images.
+Compose's own project label changes with `--project-name`.
+
 Use `--project-name` to isolate worktrees or concurrent test stacks where
-needed. Do not hardcode `container_name`, which defeats project isolation.
+needed. The launcher already gives each one-shot command its own project.
+Declare volumes that must outlive a run, or that the development stack shares,
+as `external: true` volumes, created beforehand (for example an idempotent
+`docker volume create` in the launcher). Per-run cleanup (`down --volumes`)
+deletes every other volume the Compose file declares, including one with an
+explicit `name:` that the development stack shares.
+
+Do not hardcode `container_name`, which defeats project isolation.
 
 ## Commands and mounts
 
@@ -50,11 +62,12 @@ Use `--no-deps` for focused commands that do not require the database.
 
 `run --rm` does not remove dependencies. For concurrent suites, create a
 unique lowercase Compose project per run, often with a separate
-`compose.test.yml`. Reserve names with `mktemp`, not platform-specific inode
-commands. Define an EXIT cleanup trap before starting services. Run cleanup
-against the same project and files, remove that run's disposable volumes, and
-preserve failures. Report cleanup failure even if tests passed. Avoid deleting
-shared explicitly tagged images or calling `down` on another run's stack.
+`compose.test.yml`. Use a random suffix, not a PID or platform-specific inode
+commands: several containers or runners can share one Docker daemon. Define an
+EXIT cleanup trap before starting services. Run cleanup against the same
+project and files, remove that run's disposable volumes, and preserve
+failures. Report cleanup failure even if tests passed. Avoid deleting shared
+explicitly tagged images or calling `down` on another run's stack.
 
 For isolated tests use tmpfs or disposable database volumes and consistent
 credentials independent of host environment overrides. Reuse common service
