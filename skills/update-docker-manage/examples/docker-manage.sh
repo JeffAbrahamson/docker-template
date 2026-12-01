@@ -203,7 +203,8 @@ case "$action" in
         ;;
     down)
         status=0
-        docker_compose down || status=$?
+        # --remove-orphans also stops services since removed from compose.yml.
+        docker_compose down --remove-orphans || status=$?
         # Also remove per-run projects left by killed runs or failed cleanups.
         if read_compose_config; then
             # Only images already dangling now; see cleanup_run.

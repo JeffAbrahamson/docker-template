@@ -290,7 +290,7 @@ VOLUME_PROJECTS=$'docker-template-run-bbbbbbbbbbbb\ndocker-template-run-cccccccc
 ACTIVE_RUNS=docker-template-run-cccccccccccc run_launcher down
 expect_status 0
 expect_count 17
-expect_call 0 down
+expect_call 0 down --remove-orphans
 expect_call 1 config
 [ "$(sort "$DOCKER_TEST_LOG.removed" | tr '\n' ' ')" = 'docker-template-run-0123456789ab docker-template-run-aaaaaaaaaaaa docker-template-run-bbbbbbbbbbbb ' ] ||
     fail "Unexpected leftover removal: $(tr '\n' ' ' < "$DOCKER_TEST_LOG.removed")"
@@ -305,7 +305,7 @@ expect_count 7
 CONFIG_OUTPUT='' run_launcher down
 expect_status 1
 expect_count 2
-expect_call 0 down
+expect_call 0 down --remove-orphans
 # Never remove a project whose activity cannot be checked; report failures.
 VOLUME_PROJECTS=docker-template-run-bbbbbbbbbbbb ACTIVE_STATUS=52 run_launcher down
 expect_status 52

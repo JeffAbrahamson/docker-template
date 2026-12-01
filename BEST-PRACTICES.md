@@ -101,6 +101,10 @@ these accumulate to hundreds of images.
   images by name, not ID. Compose's own `com.docker.compose.project` label
   follows `-p`, so it cannot scope pruning across per-run projects. Do not
   prune globally.
+- Set `init: true` on services whose entrypoint `exec`s the command. The
+  command would otherwise be PID 1, which ignores INT/TERM without a
+  handler: Ctrl-C does not stop it, and each cleanup `down` waits out the
+  10-second stop timeout before killing it.
 - Keep explicitly tagged base and development images; they change rarely and
   make the next run fast.
 - Let `down` also remove leftover `<name>-run-*` projects, which a killed run

@@ -13,6 +13,9 @@ services:
       labels:
         dev.docker-manage.project: *project
     image: docker-template-dev
+    # The entrypoint execs the command, which would otherwise be PID 1 and
+    # ignore INT/TERM without a handler; an init process forwards them.
+    init: true
     working_dir: /devsrc
     volumes:
       - ..:/devsrc
